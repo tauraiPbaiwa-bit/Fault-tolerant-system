@@ -1,0 +1,9 @@
+flask>=3.0
+psutil>=6.0
+pandas>=2.2
+numpy>=1.26
+scikit-learn>=1.5
+xgboost>=2.1
+scipy>=1.14
+matplotlib>=3.9
+joblib>=1.4
