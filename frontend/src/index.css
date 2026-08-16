@@ -1,0 +1,27 @@
+@import "tailwindcss";
+
+/* Design tokens for the ops console. System fonts only -- no external
+   CDN dependency, since we learned that lesson the hard way with
+   Chart.js failing to load on flaky venue WiFi. */
+@theme {
+  --font-mono: ui-monospace, "SF Mono", "Cascadia Code", Consolas, monospace;
+  --font-sans: ui-sans-serif, -apple-system, "Segoe UI", sans-serif;
+
+  --color-bg: #0b0d12;
+  --color-surface: #14171f;
+  --color-surface-2: #1b1f2a;
+  --color-border: #262b38;
+  --color-ink: #e6e8ec;
+  --color-muted: #8b92a3;
+
+  --color-ok: #34d399;
+  --color-warn: #fbbf24;
+  --color-fault: #f87171;
+  --color-breach: #dc2626;
+}
+
+body {
+  background: var(--color-bg);
+  color: var(--color-ink);
+  font-family: var(--font-sans);
+}
