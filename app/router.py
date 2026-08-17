@@ -85,7 +85,7 @@ comparison_state = {
     "ai_trigger_time": None,
     "traditional_trigger_time": None,
     "completed_comparisons": [],  # list of {lead_time_s} for episodes where both triggered
-    "prevented_count": 0,          # episodes where AI acted and traditional threshold was never breached
+    "prevented_count": 0,  # episodes where AI acted and traditional threshold was never breached
 }
 comparison_lock = threading.Lock()
 
@@ -143,7 +143,9 @@ def replication_loop():
                     state["last_sync_time"] = time.time()
 
                 if count > 0:
-                    log_event("replication", f"Synced {count} row(s) from {active} to standby")
+                    log_event(
+                        "replication", f"Synced {count} row(s) from {active} to standby"
+                    )
         except Exception as e:
             print(f"Replication error: {e}")
         time.sleep(SYNC_INTERVAL_S)
@@ -178,13 +180,18 @@ def update_comparison(ai_flag: bool, traditional_flag: bool):
         if not comparison_state["episode_active"] and (ai_flag or traditional_flag):
             comparison_state["episode_active"] = True
             comparison_state["ai_trigger_time"] = now if ai_flag else None
-            comparison_state["traditional_trigger_time"] = now if traditional_flag else None
+            comparison_state["traditional_trigger_time"] = (
+                now if traditional_flag else None
+            )
             return
 
         if comparison_state["episode_active"]:
             if ai_flag and comparison_state["ai_trigger_time"] is None:
                 comparison_state["ai_trigger_time"] = now
-            if traditional_flag and comparison_state["traditional_trigger_time"] is None:
+            if (
+                traditional_flag
+                and comparison_state["traditional_trigger_time"] is None
+            ):
                 comparison_state["traditional_trigger_time"] = now
 
             if not ai_flag and not traditional_flag:
@@ -194,10 +201,16 @@ def update_comparison(ai_flag: bool, traditional_flag: bool):
                 if ai_t is not None and trad_t is not None:
                     lead_time = trad_t - ai_t
                     comparison_state["completed_comparisons"].append(lead_time)
-                    log_event("comparison", f"AI led traditional threshold by {lead_time:.1f}s this episode")
+                    log_event(
+                        "comparison",
+                        f"AI led traditional threshold by {lead_time:.1f}s this episode",
+                    )
                 elif ai_t is not None and trad_t is None:
                     comparison_state["prevented_count"] += 1
-                    log_event("comparison", "AI failover prevented conditions from ever reaching traditional threshold")
+                    log_event(
+                        "comparison",
+                        "AI failover prevented conditions from ever reaching traditional threshold",
+                    )
                 comparison_state["episode_active"] = False
                 comparison_state["ai_trigger_time"] = None
                 comparison_state["traditional_trigger_time"] = None
@@ -213,14 +226,16 @@ def api_comparison():
         traditional_triggered = comparison_state["traditional_trigger_time"] is not None
 
     avg_lead_time = sum(completed) / len(completed) if completed else None
-    return jsonify({
-        "episode_active": episode_active,
-        "ai_triggered_this_episode": ai_triggered,
-        "traditional_triggered_this_episode": traditional_triggered,
-        "completed_comparisons": len(completed),
-        "avg_lead_time_s": avg_lead_time,
-        "prevented_count": prevented,
-    })
+    return jsonify(
+        {
+            "episode_active": episode_active,
+            "ai_triggered_this_episode": ai_triggered,
+            "traditional_triggered_this_episode": traditional_triggered,
+            "completed_comparisons": len(completed),
+            "avg_lead_time_s": avg_lead_time,
+            "prevented_count": prevented,
+        }
+    )
 
 
 @app.route("/api/stats")
@@ -236,13 +251,15 @@ def api_stats():
     tracked = primary_seconds + backup_seconds
     uptime_pct = (primary_seconds / tracked * 100) if tracked > 0 else 100.0
 
-    return jsonify({
-        "session_seconds": session_seconds,
-        "total_orders": total_orders,
-        "total_failovers": total_failovers,
-        "total_recoveries": total_recoveries,
-        "primary_uptime_pct": uptime_pct,
-    })
+    return jsonify(
+        {
+            "session_seconds": session_seconds,
+            "total_orders": total_orders,
+            "total_failovers": total_failovers,
+            "total_recoveries": total_recoveries,
+            "primary_uptime_pct": uptime_pct,
+        }
+    )
 
 
 @app.route("/api/status")
@@ -273,7 +290,9 @@ def api_status():
 
         with security_lock:
             active_is_locked = security_state[state["active_server"]]
-            other_server = "backup" if state["active_server"] == "primary" else "primary"
+            other_server = (
+                "backup" if state["active_server"] == "primary" else "primary"
+            )
             other_is_locked = security_state[other_server]
 
         # Security override: if the ACTIVE server is locked down, switch
@@ -285,15 +304,30 @@ def api_status():
             state["last_failover_time"] = now
             state["total_failovers"] += 1
             failover_triggered = True
-            log_event("security_failover", f"Active server was locked down -- force-switched to {other_server}")
-        elif prediction["should_failover"] and state["active_server"] == "primary" and not other_is_locked:
+            log_event(
+                "security_failover",
+                f"Active server was locked down -- force-switched to {other_server}",
+            )
+        elif (
+            prediction["should_failover"]
+            and state["active_server"] == "primary"
+            and not other_is_locked
+        ):
             state["active_server"] = "backup"
             state["last_failover_time"] = now
             state["total_failovers"] += 1
             failover_triggered = True
-            log_event("failover", f"Switched to backup, probability={prediction['probability']:.3f}")
+            log_event(
+                "failover",
+                f"Switched to backup, probability={prediction['probability']:.3f}",
+            )
 
-        if not prediction["should_failover"] and state["active_server"] == "backup" and prediction["probability"] < 0.2 and not other_is_locked:
+        if (
+            not prediction["should_failover"]
+            and state["active_server"] == "backup"
+            and prediction["probability"] < 0.2
+            and not other_is_locked
+        ):
             state["active_server"] = "primary"
             state["total_recoveries"] += 1
             log_event("recovery", "Switched back to primary, conditions normalized")
@@ -305,25 +339,31 @@ def api_status():
     log_event("metrics", str({**metrics, "probability": prediction["probability"]}))
 
     try:
-        primary_count = requests.get(f"{PRIMARY_URL}/orders/count", timeout=2).json()["count"]
+        primary_count = requests.get(f"{PRIMARY_URL}/orders/count", timeout=2).json()[
+            "count"
+        ]
     except Exception:
         primary_count = None
     try:
-        backup_count = requests.get(f"{BACKUP_URL}/orders/count", timeout=2).json()["count"]
+        backup_count = requests.get(f"{BACKUP_URL}/orders/count", timeout=2).json()[
+            "count"
+        ]
     except Exception:
         backup_count = None
 
-    return jsonify({
-        "metrics": metrics,
-        "prediction": prediction,
-        "traditional_should_failover": traditional_flag,
-        "active_server": active,
-        "failover_triggered": failover_triggered,
-        "primary_order_count": primary_count,
-        "backup_order_count": backup_count,
-        "last_sync_count": last_sync_count,
-        "last_sync_time": last_sync_time,
-    })
+    return jsonify(
+        {
+            "metrics": metrics,
+            "prediction": prediction,
+            "traditional_should_failover": traditional_flag,
+            "active_server": active,
+            "failover_triggered": failover_triggered,
+            "primary_order_count": primary_count,
+            "backup_order_count": backup_count,
+            "last_sync_count": last_sync_count,
+            "last_sync_time": last_sync_time,
+        }
+    )
 
 
 @app.route("/api/inject", methods=["POST"])
@@ -348,23 +388,28 @@ def api_events():
         "SELECT timestamp, event_type, details FROM events ORDER BY id DESC LIMIT 50"
     ).fetchall()
     conn.close()
-    return jsonify([{"timestamp": r[0], "event_type": r[1], "details": r[2]} for r in rows])
+    return jsonify(
+        [{"timestamp": r[0], "event_type": r[1], "details": r[2]} for r in rows]
+    )
 
 
 @app.route("/api/data_view")
 def api_data_view():
     """Lets the dashboard show what's actually stored on EACH server, side
     by side -- direct proof that replication is working."""
+
     def fetch(url):
         try:
             return requests.get(f"{url}/orders", timeout=2).json()[:5]
         except Exception:
             return []
 
-    return jsonify({
-        "primary_orders": fetch(PRIMARY_URL),
-        "backup_orders": fetch(BACKUP_URL),
-    })
+    return jsonify(
+        {
+            "primary_orders": fetch(PRIMARY_URL),
+            "backup_orders": fetch(BACKUP_URL),
+        }
+    )
 
 
 @app.route("/api/server_health")
@@ -373,6 +418,7 @@ def api_server_health():
     which one is currently 'active'. Also surfaces lockdown state so the
     dashboard can distinguish "slow/erroring" from "security-locked" --
     these need very different visual treatment."""
+
     def check(url):
         start = time.perf_counter()
         try:
@@ -386,12 +432,19 @@ def api_server_health():
                 "locked": body.get("locked", False),
             }
         except requests.RequestException:
-            return {"reachable": False, "status_code": None, "response_time_ms": None, "locked": False}
+            return {
+                "reachable": False,
+                "status_code": None,
+                "response_time_ms": None,
+                "locked": False,
+            }
 
-    return jsonify({
-        "primary": check(PRIMARY_URL),
-        "backup": check(BACKUP_URL),
-    })
+    return jsonify(
+        {
+            "primary": check(PRIMARY_URL),
+            "backup": check(BACKUP_URL),
+        }
+    )
 
 
 @app.route("/api/simulate_attack", methods=["POST"])
@@ -450,13 +503,25 @@ def api_restore_server():
 
     with security_lock:
         if security_state[other_server]:
-            return jsonify({"ok": False, "error": f"Cannot restore {server}: {other_server} is also locked, no trusted source available"}), 409
+            return (
+                jsonify(
+                    {
+                        "ok": False,
+                        "error": f"Cannot restore {server}: {other_server} is also locked, no trusted source available",
+                    }
+                ),
+                409,
+            )
 
     try:
         trusted_orders = sync_service.fetch_all_orders_as_dicts(
             PRIMARY_DB if other_server == "primary" else BACKUP_DB
         )
-        requests.post(f"{locked_url}/_internal/overwrite_orders", json={"orders": trusted_orders}, timeout=5)
+        requests.post(
+            f"{locked_url}/_internal/overwrite_orders",
+            json={"orders": trusted_orders},
+            timeout=5,
+        )
         requests.post(f"{locked_url}/restore", timeout=2)
     except requests.RequestException as e:
         return jsonify({"ok": False, "error": str(e)}), 502
@@ -464,7 +529,10 @@ def api_restore_server():
     with security_lock:
         security_state[server] = False
 
-    log_event("security_restore", f"{server} restored: {len(trusted_orders)} row(s) overwritten from trusted {other_server}")
+    log_event(
+        "security_restore",
+        f"{server} restored: {len(trusted_orders)} row(s) overwritten from trusted {other_server}",
+    )
     return jsonify({"ok": True, "server": server, "rows_restored": len(trusted_orders)})
 
 
@@ -483,10 +551,16 @@ def api_inject_server_fault():
     try:
         requests.post(
             f"{url}/simulate_fault",
-            json={"delay_ms": data.get("delay_ms", 0), "error_rate": data.get("error_rate", 0)},
+            json={
+                "delay_ms": data.get("delay_ms", 0),
+                "error_rate": data.get("error_rate", 0),
+            },
             timeout=2,
         )
-        log_event("server_fault_injected", f"{server}: delay={data.get('delay_ms', 0)}ms, error_rate={data.get('error_rate', 0)}")
+        log_event(
+            "server_fault_injected",
+            f"{server}: delay={data.get('delay_ms', 0)}ms, error_rate={data.get('error_rate', 0)}",
+        )
         return jsonify({"ok": True})
     except requests.RequestException as e:
         return jsonify({"ok": False, "error": str(e)}), 502
@@ -505,6 +579,7 @@ def api_clear_server_fault():
 
 # ---- Client-facing proxy: real traffic rerouting happens here ----
 
+
 @app.route("/orders", methods=["GET", "POST"])
 def proxy_orders():
     monitoring_agent.record_request()  # real traffic, powers active_requests
@@ -513,14 +588,23 @@ def proxy_orders():
         # Defensive check: never proxy to a server we know is locked, even
         # if state["active_server"] hasn't been switched away yet.
         if security_state[state["active_server"]]:
-            return jsonify({"error": "Active server is locked down; no traffic can be served right now."}), 503
+            return (
+                jsonify(
+                    {
+                        "error": "Active server is locked down; no traffic can be served right now."
+                    }
+                ),
+                503,
+            )
 
     target = active_backend_url()
     try:
         if request.method == "GET":
             resp = requests.get(f"{target}/orders", timeout=3)
         else:
-            resp = requests.post(f"{target}/orders", json=request.get_json(force=True), timeout=3)
+            resp = requests.post(
+                f"{target}/orders", json=request.get_json(force=True), timeout=3
+            )
             # Sync-on-write: replicate immediately after a successful write,
             # instead of waiting for the next background poll. This shrinks
             # the data-loss window from "up to SYNC_INTERVAL_S seconds" down
@@ -539,7 +623,10 @@ def proxy_orders():
                         else:
                             count = sync_service.replicate(BACKUP_DB, PRIMARY_DB)
                         if count > 0:
-                            log_event("replication", f"Sync-on-write: replicated {count} row(s) immediately after order")
+                            log_event(
+                                "replication",
+                                f"Sync-on-write: replicated {count} row(s) immediately after order",
+                            )
                     except Exception as e:
                         print(f"Sync-on-write replication error: {e}")
         return jsonify(resp.json()), resp.status_code
@@ -552,4 +639,4 @@ if __name__ == "__main__":
     t = threading.Thread(target=replication_loop, daemon=True)
     t.start()
     print("Router starting on http://127.0.0.1:5000")
-    app.run(debug=False, port=5000)
+    app.run(host="0.0.0.0", debug=False, port=5000)
