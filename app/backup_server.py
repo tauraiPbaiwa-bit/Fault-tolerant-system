@@ -11,4 +11,4 @@ app = create_app(role="backup", db_path=DB_PATH)
 
 if __name__ == "__main__":
     print("Backup server starting on http://127.0.0.1:5002")
-    app.run(port=5002, debug=False)
+    app.run(host="0.0.0.0", port=5002, debug=False)
